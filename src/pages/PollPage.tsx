@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Favicon } from '../components/Favicon'
-import { castVote, errorText, getPoll, type PollDetail } from '../lib/api'
+import { addWriteIn, castVote, errorText, getPoll, WRITE_IN_MAX, WRITE_IN_SLUG, type PollDetail } from '../lib/api'
 import { copyText } from '../lib/copy'
 import { barWidth, formatPercent, formatWhen } from '../lib/format'
 import { hostnameOf, pollAbsoluteUrl, safeHttpUrl } from '../lib/urls'
@@ -15,6 +15,10 @@ export function PollPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [writeIn, setWriteIn] = useState('')
+  const [writeInSaving, setWriteInSaving] = useState(false)
+  const [writeInNote, setWriteInNote] = useState<string | null>(null)
+  const [writeInError, setWriteInError] = useState<string | null>(null)
   const shareUrl = pollAbsoluteUrl(slug)
 
   useEffect(() => {
@@ -80,6 +84,40 @@ export function PollPage() {
       }
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function onWriteIn(event: FormEvent) {
+    event.preventDefault()
+    if (!poll || poll.ended || writeInSaving) return
+    const label = writeIn.replace(/\s+/g, ' ').trim()
+    if (!label) {
+      setWriteInError('请先写下你想让我表演什么。')
+      return
+    }
+    if (label.length > WRITE_IN_MAX) {
+      setWriteInError(`最多写 ${WRITE_IN_MAX} 个字，请缩短一点。`)
+      return
+    }
+    setWriteInSaving(true)
+    setWriteInError(null)
+    setWriteInNote(null)
+    try {
+      const result = await addWriteIn(poll.slug, getVoterToken(), label)
+      setPoll(result.poll)
+      if (result.poll.voted_option_ids.length > 0) setSelected(result.poll.voted_option_ids)
+      setWriteIn('')
+      setWriteInNote(
+        result.status === 'added_and_voted'
+          ? `已添加「${label}」，并算作你投给它的一票。`
+          : result.status === 'duplicate_voted'
+            ? `已经有「${label}」这个选项了，已算作你投给它的一票。`
+            : `已添加「${label}」，大家都能看到。你之前已经投过票，原来的投票不变。`,
+      )
+    } catch (caught) {
+      setWriteInError(errorText(caught))
+    } finally {
+      setWriteInSaving(false)
     }
   }
 
@@ -158,6 +196,38 @@ export function PollPage() {
             </div>
           )
         })}
+        {poll.slug === WRITE_IN_SLUG && !poll.ended ? (
+          <section className="writein" aria-label="自定义选项">
+            <label htmlFor="write-in"><strong>没有你想让我表演的？自己写一个</strong></label>
+            <div className="share-row">
+              <input
+                id="write-in"
+                type="text"
+                value={writeIn}
+                maxLength={WRITE_IN_MAX}
+                placeholder="写下你想让我表演什么"
+                onChange={(event) => setWriteIn(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void onWriteIn(event)
+                  }
+                }}
+              />
+              <button className="button" type="button" disabled={writeInSaving} onClick={(event) => void onWriteIn(event)}>
+                {writeInSaving ? '正在添加…' : '添加我的想法'}
+              </button>
+            </div>
+            <p className="hint">
+              最多 {WRITE_IN_MAX} 个字。添加后会出现在上面的选项里，大家都能看到。
+              {poll.voted_option_ids.length > 0
+                ? '你已经投过票，添加想法不会改变你原来的投票。'
+                : '如果你还没投过票，添加时会同时算作你投给这个想法的一票。'}
+            </p>
+            {writeInError ? <div className="banner error" role="alert">{writeInError}</div> : null}
+            {writeInNote ? <div className="banner" role="status">{writeInNote}</div> : null}
+          </section>
+        ) : null}
         <p className="hint">
           共 {poll.total_voters} 人投票。
           {poll.allow_multiple ? ' 多项的百分比按人数计算，加起来可以超过 100%。' : ''}

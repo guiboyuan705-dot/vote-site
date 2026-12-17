@@ -3,6 +3,11 @@ export function mapError(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? String((error as { code?: string }).code ?? '') : ''
   const text = `${code} ${message}`
 
+  if (text.includes('write_in_empty')) return '请先写下你想让我表演什么。'
+  if (text.includes('write_in_too_long')) return '最多写 60 个字，请缩短一点。'
+  if (text.includes('write_in_duplicate')) return '已经有一样的选项了，可以直接选它。'
+  if (text.includes('write_in_limit')) return '自定义选项已经加得够多了，暂时不能再加。'
+  if (text.includes('write_in_disabled')) return '这个投票不支持自定义选项。'
   if (text.includes('already_voted')) return '这个浏览器已经投过票了。'
   if (text.includes('poll_ended')) return '投票已经截止。'
   if (text.includes('poll_not_found')) return '没有找到这个投票，链接可能不对。'

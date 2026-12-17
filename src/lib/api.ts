@@ -154,6 +154,26 @@ export async function castVote(slug: string, voterToken: string, optionIds: stri
   return asPollDetail(await rpc('cast_vote', { slug, voter_token: voterToken, option_ids: optionIds }))
 }
 
+export const WRITE_IN_SLUG = 'ea4cbfdc8e'
+export const WRITE_IN_MAX = 60
+
+export type WriteInStatus = 'added_and_voted' | 'added_only' | 'duplicate_voted'
+
+export interface WriteInResult {
+  poll: PollDetail
+  status: WriteInStatus
+}
+
+export async function addWriteIn(slug: string, voterToken: string, label: string): Promise<WriteInResult> {
+  const data = await rpc<unknown>('add_write_in', { slug, voter_token: voterToken, label })
+  const row = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+  const status = row.write_in_status
+  return {
+    poll: asPollDetail(data),
+    status: status === 'added_only' || status === 'duplicate_voted' ? status : 'added_and_voted',
+  }
+}
+
 export async function fetchLinkMeta(url: string): Promise<LinkMeta | null> {
   const supabase = getClient()
   if (!supabase) return null
