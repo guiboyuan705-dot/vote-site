@@ -197,6 +197,107 @@ begin
   end if;
 end $$;
 
+-- 自定义选项：所有投票默认允许，新建时可以关闭。
+do $$
+declare
+  v_slug text;
+  v_off text;
+  v_poll jsonb;
+  v_a text := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  v_b text := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  v_c text := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  v_opts jsonb := jsonb_build_array(jsonb_build_object('kind', 'text', 'label', '甲'));
+begin
+  -- 旧的调用方式（不传 allow_write_in）仍然可用，且默认允许。
+  v_slug := public.create_poll('默认允许自填', true, null, v_opts, null) ->> 'slug';
+  v_poll := public.get_poll(v_slug, v_a);
+  if (v_poll ->> 'allow_write_in')::boolean is distinct from true then
+    raise exception 'default allow_write_in should be true: %', v_poll;
+  end if;
+  if not (public.list_polls() @> '[{"question":"默认允许自填","allow_write_in":true}]'::jsonb) then
+    raise exception 'list missing allow_write_in';
+  end if;
+
+  -- 还没投过的浏览器：添加选项并算一票。
+  v_poll := public.add_write_in(v_slug, v_a, '  我的   想法 ');
+  if v_poll ->> 'write_in_status' <> 'added_and_voted' then
+    raise exception 'expected added_and_voted: %', v_poll ->> 'write_in_status';
+  end if;
+  if (v_poll ->> 'total_voters')::integer <> 1 or jsonb_array_length(v_poll -> 'options') <> 2 then
+    raise exception 'write-in vote not counted';
+  end if;
+  if v_poll -> 'options' -> 1 ->> 'label' <> '我的 想法' then
+    raise exception 'label not normalized';
+  end if;
+
+  -- 已投过的浏览器：只添加，不改原票。
+  perform public.cast_vote(v_slug, v_b, array[(v_poll -> 'options' -> 0 ->> 'id')::uuid]);
+  v_poll := public.add_write_in(v_slug, v_b, '另一个想法');
+  if v_poll ->> 'write_in_status' <> 'added_only' then
+    raise exception 'expected added_only: %', v_poll ->> 'write_in_status';
+  end if;
+  if (v_poll ->> 'total_voters')::integer <> 2 then
+    raise exception 'added_only changed voter count';
+  end if;
+  if (v_poll -> 'voted_option_ids' ->> 0) <> (v_poll -> 'options' -> 0 ->> 'id') then
+    raise exception 'existing ballot changed';
+  end if;
+
+  -- 重复、空白、超长。
+  begin
+    perform public.add_write_in(v_slug, v_b, '我的 想法');
+    raise exception 'duplicate accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'write_in_duplicate' then raise exception 'unexpected duplicate error: %', sqlerrm; end if;
+  end;
+  begin
+    perform public.add_write_in(v_slug, v_c, '   ');
+    raise exception 'empty accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'write_in_empty' then raise exception 'unexpected empty error: %', sqlerrm; end if;
+  end;
+  begin
+    perform public.add_write_in(v_slug, v_c, repeat('长', 61));
+    raise exception 'too long accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'write_in_too_long' then raise exception 'unexpected long error: %', sqlerrm; end if;
+  end;
+  begin
+    perform public.add_write_in(v_slug, 'not-a-uuid', '想法');
+    raise exception 'bad token accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'invalid_voter' then raise exception 'unexpected token error: %', sqlerrm; end if;
+  end;
+
+  -- 关闭自填的投票。
+  v_off := public.create_poll(
+    question => '不允许自填',
+    allow_multiple => false,
+    ends_at => null,
+    options => v_opts,
+    password => null,
+    allow_write_in => false
+  ) ->> 'slug';
+  if (public.get_poll(v_off, v_a) ->> 'allow_write_in')::boolean is distinct from false then
+    raise exception 'allow_write_in false not stored';
+  end if;
+  begin
+    perform public.add_write_in(v_off, v_a, '想法');
+    raise exception 'write-in accepted on disabled poll';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'write_in_not_allowed' then raise exception 'unexpected disabled error: %', sqlerrm; end if;
+  end;
+
+  -- 已截止的投票不能再添加。
+  update public.polls set ends_at = now() - interval '1 minute' where slug = v_slug;
+  begin
+    perform public.add_write_in(v_slug, v_c, '迟到的想法');
+    raise exception 'ended write-in accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'poll_ended' then raise exception 'unexpected ended write-in error: %', sqlerrm; end if;
+  end;
+end $$;
+
 set local role anon;
 
 do $$

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Favicon } from '../components/Favicon'
-import { addWriteIn, castVote, errorText, getPoll, WRITE_IN_MAX, WRITE_IN_SLUG, type PollDetail } from '../lib/api'
+import { addWriteIn, castVote, errorText, getPoll, WRITE_IN_MAX, type PollDetail } from '../lib/api'
 import { copyText } from '../lib/copy'
 import { barWidth, formatPercent, formatWhen } from '../lib/format'
 import { hostnameOf, pollAbsoluteUrl, safeHttpUrl } from '../lib/urls'
@@ -92,7 +92,7 @@ export function PollPage() {
     if (!poll || poll.ended || writeInSaving) return
     const label = writeIn.replace(/\s+/g, ' ').trim()
     if (!label) {
-      setWriteInError('请先写下你想让我表演什么。')
+      setWriteInError('请先写下你想添加的选项。')
       return
     }
     if (label.length > WRITE_IN_MAX) {
@@ -196,16 +196,16 @@ export function PollPage() {
             </div>
           )
         })}
-        {poll.slug === WRITE_IN_SLUG && !poll.ended ? (
+        {poll.allow_write_in && !poll.ended ? (
           <section className="writein" aria-label="自定义选项">
-            <label htmlFor="write-in"><strong>没有你想让我表演的？自己写一个</strong></label>
+            <label htmlFor="write-in"><strong>没有你想选的？自己写一个</strong></label>
             <div className="share-row">
               <input
                 id="write-in"
                 type="text"
                 value={writeIn}
                 maxLength={WRITE_IN_MAX}
-                placeholder="写下你想让我表演什么"
+                placeholder="写下你想添加的选项"
                 onChange={(event) => setWriteIn(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
@@ -215,7 +215,7 @@ export function PollPage() {
                 }}
               />
               <button className="button" type="button" disabled={writeInSaving} onClick={(event) => void onWriteIn(event)}>
-                {writeInSaving ? '正在添加…' : '添加我的想法'}
+                {writeInSaving ? '正在添加…' : '添加选项'}
               </button>
             </div>
             <p className="hint">

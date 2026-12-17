@@ -342,3 +342,6 @@ textarea { min-height: 96px; resize: vertical; }
 }
 
 .writein .share-row input { flex: 1; min-width: 0; }
+
+.rule-group { gap: 8px; }
+.rule-title { font-weight: 600; }

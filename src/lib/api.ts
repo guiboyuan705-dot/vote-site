@@ -16,6 +16,7 @@ export interface PollDetail {
   slug: string
   question: string
   allow_multiple: boolean
+  allow_write_in: boolean
   ends_at: string | null
   created_at: string
   ended: boolean
@@ -28,6 +29,7 @@ export interface PollSummary {
   slug: string
   question: string
   allow_multiple: boolean
+  allow_write_in: boolean
   ends_at: string | null
   created_at: string
   ended: boolean
@@ -70,6 +72,11 @@ function asOption(value: unknown): PollOption {
   }
 }
 
+// 数据库没返回这个字段时（例如旧版本），按默认允许处理。
+function readAllowWriteIn(row: Record<string, unknown>): boolean {
+  return row.allow_write_in === undefined || row.allow_write_in === null ? true : Boolean(row.allow_write_in)
+}
+
 export function asPollDetail(data: unknown): PollDetail {
   if (!data || typeof data !== 'object') throw new ApiError('bad_payload')
   const row = data as Record<string, unknown>
@@ -79,6 +86,7 @@ export function asPollDetail(data: unknown): PollDetail {
     slug,
     question: String(row.question ?? ''),
     allow_multiple: Boolean(row.allow_multiple),
+    allow_write_in: readAllowWriteIn(row),
     ends_at: row.ends_at ? String(row.ends_at) : null,
     created_at: String(row.created_at ?? ''),
     ended: Boolean(row.ended),
@@ -96,6 +104,7 @@ export function asPollList(data: unknown): PollSummary[] {
       slug: String(row.slug ?? ''),
       question: String(row.question ?? ''),
       allow_multiple: Boolean(row.allow_multiple),
+      allow_write_in: readAllowWriteIn(row),
       ends_at: row.ends_at ? String(row.ends_at) : null,
       created_at: String(row.created_at ?? ''),
       ended: Boolean(row.ended),
@@ -131,6 +140,7 @@ export async function createPoll(input: {
   endsAt: string | null
   options: NewOption[]
   password: string | null
+  allowWriteIn?: boolean
 }): Promise<string> {
   const data = await rpc<{ slug?: string }>('create_poll', {
     question: input.question.trim(),
@@ -144,6 +154,7 @@ export async function createPoll(input: {
       favicon_url: option.favicon_url ? safeHttpUrl(option.favicon_url) : null,
     })),
     password: input.password,
+    allow_write_in: input.allowWriteIn ?? true,
   })
   const slug = data?.slug
   if (!slug) throw new ApiError('bad_payload')
@@ -154,7 +165,6 @@ export async function castVote(slug: string, voterToken: string, optionIds: stri
   return asPollDetail(await rpc('cast_vote', { slug, voter_token: voterToken, option_ids: optionIds }))
 }
 
-export const WRITE_IN_SLUG = 'ea4cbfdc8e'
 export const WRITE_IN_MAX = 60
 
 export type WriteInStatus = 'added_and_voted' | 'added_only' | 'duplicate_voted'

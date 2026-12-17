@@ -80,6 +80,7 @@ export function CreatePage() {
   const [texts, setTexts] = useState<TextDraft[]>([])
   const [multiple, setMultiple] = useState(false)
   const [endsAt, setEndsAt] = useState('')
+  const [allowWriteIn, setAllowWriteIn] = useState(true)
   const [password, setPassword] = useState('')
   const [needsPassword, setNeedsPassword] = useState(false)
   const [busy, setBusy] = useState<'idle' | 'fetch' | 'save'>('idle')
@@ -157,6 +158,7 @@ export function CreatePage() {
         endsAt: endsAt ? new Date(endsAt).toISOString() : null,
         options,
         password: password.trim() ? password : null,
+        allowWriteIn,
       })
       navigate(`/p/${slug}`)
     } catch (caught) {
@@ -273,6 +275,18 @@ export function CreatePage() {
           <button type="button" aria-pressed={multiple} onClick={() => setMultiple(true)}>多选</button>
         </div>
         <p className="hint">{multiple ? '可以选择多项，提交后不能再改。' : '只能选一项，提交后不能再改。'}</p>
+        <div className="stack rule-group">
+          <span className="rule-title">允许投票者添加选项</span>
+          <div className="segment" role="group" aria-label="允许投票者添加选项">
+            <button type="button" aria-pressed={allowWriteIn} onClick={() => setAllowWriteIn(true)}>允许</button>
+            <button type="button" aria-pressed={!allowWriteIn} onClick={() => setAllowWriteIn(false)}>不允许</button>
+          </div>
+          <p className="hint">
+            {allowWriteIn
+              ? '投票的人可以自己写一个新选项，加进列表里让大家选。每个选项最多 60 个字。'
+              : '投票的人只能从你给出的选项里选。'}
+          </p>
+        </div>
         <label className="field">
           <span>截止时间（可选）</span>
           <input type="datetime-local" min={minEnds} value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />
